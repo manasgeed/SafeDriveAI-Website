@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="SafeDriveAI - The ultimate offline real-time driver monitoring system.">
+    <title>SafeDriveAI | Interactive Showcase</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Animated Noise Overlay for Cyber-Grime Aesthetic -->
+    <div class="noise-overlay"></div>
+
+    <!-- Cyber-AI Boot Sequence -->
+    <div class="boot-screen" id="bootScreen">
+        <div class="boot-text" id="bootText">INITIALIZING_SYSTEM...</div>
+    </div>
+
+    <!-- Global HUD Overlay -->
+    <div class="global-hud" id="globalHud">
+        <div class="hud-corner top-left"></div>
+        <div class="hud-corner top-right"></div>
+        <div class="hud-corner bottom-left"></div>
+        <div class="hud-corner bottom-right"></div>
+        <div class="scanline"></div>
+        <div class="hud-data">
+            <span class="hud-label">REC</span> <span class="hud-dot"></span>
+        </div>
+    </div>
+
+    <!-- Custom Cursor -->
+    <div class="custom-cursor"></div>
+    <div class="custom-cursor-glow"></div>
+
+    <!-- Ambient Aurora Background is now inside the hero mask -->
+    
+    <div class="noise"></div>
+    <div class="progress-bar"></div>
+
+    <nav class="navbar">
+        <div class="nav-brand">SafeDrive<span class="accent-gradient">AI</span></div>
+        <div class="nav-links">
+            <a href="https://github.com/ManasGeedkar/SafeDriveAI" target="_blank" class="btn btn-magnetic" data-text="GitHub">GitHub</a>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <header class="hero-screen" id="hero">
+        <!-- Aurora Background -->
+        <div class="aurora-container">
+            <div class="aurora-blob a1"></div>
+            <div class="aurora-blob a2"></div>
+            <div class="aurora-blob a3"></div>
+        </div>
+        
+        <!-- Giant Logo for GSAP Zoom -->
+        <h1 class="hero-giant-logo">SafeDrive<span class="accent-gradient">AI</span></h1>
+        
+        <div class="hero-content">
+            <h1 class="hero-title">
+                <span class="word">Real-time</span>
+                <span class="word">driver</span>
+                <span class="word">monitoring,</span>
+                <span class="word accent-gradient">offline.</span>
+            </h1>
+            <p class="hero-subtitle">Scroll to zoom into the future of driver safety.</p>
+            <div class="scroll-indicator">
+                <div class="mouse"><div class="wheel"></div></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Feature 1: Drowsiness -->
+    <section class="scrub-section" id="section-drowsy">
+        <div class="sticky-container">
+            <div class="visual-panel">
+                <canvas class="scrub-canvas" data-feature="01-drowsy"></canvas>
+                <div class="video-placeholder">Drop 01-drowsy.mp4 and run script</div>
+            </div>
+            <div class="content-wrapper">
+                <div class="text-panel">
+                    <div class="feature-num-bg">01</div>
+                    <h2>Eye Closure <br>Detection</h2>
+                    <div class="desc-box glass">
+                        <h3>What it is</h3>
+                        <p>Monitors driver blink rates and triggers severe alerts if eyes remain closed for prolonged periods, indicating extreme fatigue.</p>
+                    </div>
+                    <div class="desc-box glass">
+                        <h3>How it works</h3>
+                        <p>Calculates the <strong>Eye Aspect Ratio (EAR)</strong> using 6 vertical and horizontal landmarks per eye.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Feature 2: Yawning -->
+    <section class="scrub-section" id="section-yawn">
+        <div class="sticky-container">
+            <div class="visual-panel">
+                <canvas class="scrub-canvas" data-feature="02-yawn"></canvas>
+                <div class="video-placeholder">Drop 02-yawn.mp4 and run script</div>
+            </div>
+            <div class="content-wrapper alt-layout">
+                <div class="text-panel">
+                    <div class="feature-num-bg">02</div>
+                    <h2>Yawning <br>Detection</h2>
+                    <div class="desc-box glass">
+                        <h3>What it is</h3>
+                        <p>Detects excessive yawning, a primary early indicator of driver fatigue before actual sleep occurs.</p>
+                    </div>
+                    <div class="desc-box glass">
+                        <h3>How it works</h3>
+                        <p>Computes the <strong>Mouth Aspect Ratio (MAR)</strong> based on inner and outer lip landmarks.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Feature 3: Nod Detection -->
+    <section class="scrub-section" id="section-nod">
+        <div class="sticky-container">
+            <div class="visual-panel">
+                <canvas class="scrub-canvas" data-feature="03-nod"></canvas>
+                <div class="video-placeholder">Drop 03-nod.mp4 and run script</div>
+            </div>
+            <div class="content-wrapper">
+                <div class="text-panel">
+                    <div class="feature-num-bg">03</div>
+                    <h2>Head Movement <br>(Nodding)</h2>
+                    <div class="desc-box glass">
+                        <h3>What it is</h3>
+                        <p>Detects the dangerous "head bobbing" motion associated with drivers fighting off sleep.</p>
+                    </div>
+                    <div class="desc-box glass">
+                        <h3>How it works</h3>
+                        <p>Tracks the Y-coordinate delta of the nose bridge and chin landmarks. Rapid downward drops trigger alerts.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Feature 4: Distraction -->
+    <section class="scrub-section" id="section-distract">
+        <div class="sticky-container">
+            <div class="visual-panel">
+                <canvas class="scrub-canvas" data-feature="04-distract"></canvas>
+                <div class="video-placeholder">Drop 04-distract.mp4 and run script</div>
+            </div>
+            <div class="content-wrapper alt-layout">
+                <div class="text-panel">
+                    <div class="feature-num-bg">04</div>
+                    <h2>Distraction <br>Detection</h2>
+                    <div class="desc-box glass">
+                        <h3>What it is</h3>
+                        <p>Ensures the driver's eyes remain on the road, detecting if they look away to a phone or passenger.</p>
+                    </div>
+                    <div class="desc-box glass">
+                        <h3>How it works</h3>
+                        <p>Uses 2D landmarks mapped to a generic 3D head model (solvePnP) to calculate exact Euler Angles.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Feature 5: Crash Detection -->
+    <section class="scrub-section" id="section-crash">
+        <div class="sticky-container">
+            <div class="visual-panel">
+                <canvas class="scrub-canvas" data-feature="05-crash"></canvas>
+                <div class="video-placeholder">Drop 05-crash.mp4 and run script</div>
+            </div>
+            <div class="content-wrapper">
+                <div class="text-panel">
+                    <div class="feature-num-bg">05</div>
+                    <h2>Crash <br>Detection</h2>
+                    <div class="desc-box glass">
+                        <h3>What it is</h3>
+                        <p>Identifies potential collisions or violent vehicular movements in real-time.</p>
+                    </div>
+                    <div class="desc-box glass">
+                        <h3>How it works</h3>
+                        <p>Fuses Dense Optical Flow (massive pixel shifts) with the sudden disappearance of the face tracking.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Feature 6: Risk Scoring -->
+    <section class="scrub-section" id="section-risk">
+        <div class="sticky-container">
+            <div class="visual-panel">
+                <canvas class="scrub-canvas" data-feature="06-risk"></canvas>
+                <div class="video-placeholder">Drop 06-risk.mp4 and run script</div>
+            </div>
+            <div class="content-wrapper alt-layout">
+                <div class="text-panel">
+                    <div class="feature-num-bg">06</div>
+                    <h2>Risk Scoring <br>System</h2>
+                    <div class="desc-box glass">
+                        <h3>What it is</h3>
+                        <p>A holistic danger evaluation system that prevents alert fatigue by analyzing cumulative behavior.</p>
+                    </div>
+                    <div class="desc-box glass">
+                        <h3>How it works</h3>
+                        <p>Assigns weighted points. The score decays linearly over time. Crossing thresholds triggers warnings.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Feature 7: Alert System -->
+    <section class="scrub-section" id="section-alert">
+        <div class="sticky-container">
+            <div class="visual-panel">
+                <canvas class="scrub-canvas" data-feature="07-alert"></canvas>
+                <div class="video-placeholder">Drop 07-alert.mp4 and run script</div>
+            </div>
+            <div class="content-wrapper">
+                <div class="text-panel">
+                    <div class="feature-num-bg">07</div>
+                    <h2>Alert System</h2>
+                    <div class="desc-box glass">
+                        <h3>What it is</h3>
+                        <p>Multi-modal warnings that snap the driver back to attention immediately upon severe risk detection.</p>
+                    </div>
+                    <div class="desc-box glass">
+                        <h3>How it works</h3>
+                        <p>Triggers highly visible UI overlay flashes alongside high-frequency audio alarms.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Feature 8: Emergency Recording -->
+    <section class="scrub-section" id="section-record">
+        <div class="sticky-container">
+            <div class="visual-panel">
+                <canvas class="scrub-canvas" data-feature="08-record"></canvas>
+                <div class="video-placeholder">Drop 08-record.mp4 and run script</div>
+            </div>
+            <div class="content-wrapper alt-layout">
+                <div class="text-panel">
+                    <div class="feature-num-bg">08</div>
+                    <h2>Emergency <br>Recording</h2>
+                    <div class="desc-box glass">
+                        <h3>What it is</h3>
+                        <p>Automatically saves critical video evidence leading up to, and immediately following, an accident.</p>
+                    </div>
+                    <div class="desc-box glass">
+                        <h3>How it works</h3>
+                        <p>When Crash Detection fires, a thread dumps the video buffer to disk into a timestamped MP4.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Feature 9: Video Buffer -->
+    <section class="scrub-section" id="section-buffer">
+        <div class="sticky-container">
+            <div class="visual-panel">
+                <canvas class="scrub-canvas" data-feature="09-buffer"></canvas>
+                <div class="video-placeholder">Drop 09-buffer.mp4 and run script</div>
+            </div>
+            <div class="content-wrapper">
+                <div class="text-panel">
+                    <div class="feature-num-bg">09</div>
+                    <h2>Circular <br>Video Buffer</h2>
+                    <div class="desc-box glass">
+                        <h3>What it is</h3>
+                        <p>Ensures that the crucial moments *before* an accident are always available.</p>
+                    </div>
+                    <div class="desc-box glass">
+                        <h3>How it works</h3>
+                        <p>Maintains a strict-sized deque in RAM containing the last 300 frames to eliminate constant disk I/O.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer class="final-screen" id="footerSection" style="height: 100vh;">
+        <div class="footer-glow-bg"></div>
+        <div class="footer-content" id="footerContent">
+            <p class="terminal-text" style="margin-top: 150px;">> 100%_OFFLINE // ZERO_APIS // CPU_OPTIMIZED_</p>
+            <a href="https://github.com/ManasGeedkar/SafeDriveAI" target="_blank" class="btn btn-primary btn-mega btn-magnetic" data-text="View Source on GitHub">
+                <span>View Source on GitHub</span>
+            </a>
+        </div>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+    <script src="js/frames_config.js"></script>
+    <script src="js/script.js"></script>
+</body>
+</html>
