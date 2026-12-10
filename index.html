@@ -23,6 +23,12 @@
         </div>
     </div>
 
+    <!-- Unified Fixed Cinema Stage (Single GPU Canvas - Zero seams, zero overlap flickers) -->
+    <div class="cinema-stage" id="cinemaStage" aria-hidden="true">
+        <canvas class="stage-canvas" id="stageCanvas"></canvas>
+        <div class="stage-scrim"></div>
+    </div>
+
     <!-- Global HUD Overlay (Positioned safely below navbar) -->
     <div class="global-hud" id="globalHud" aria-hidden="true">
         <div class="hud-corner top-left"></div>
@@ -34,7 +40,7 @@
             <span class="hud-dot"></span>
             <span class="hud-label">REC</span>
             <span class="hud-sep">//</span>
-            <span class="hud-module" id="hudModuleLabel">01 / DROWSY</span>
+            <span class="hud-module" id="hudModuleLabel">01 / EYE CLOSURE</span>
         </div>
         <div class="hud-telemetry-badge" id="hudTelemetryBadge">
             <span class="telemetry-dot"></span>
@@ -44,12 +50,12 @@
         </div>
     </div>
 
-    <!-- Custom Cursor (Hidden until first mouse move on pointer:fine devices) -->
+    <!-- Custom Cursor (Desktop mouse only, hidden until first mousemove) -->
     <div class="custom-cursor" aria-hidden="true"></div>
     <div class="custom-cursor-glow" aria-hidden="true"></div>
 
     <!-- Top Scroll Progress Bar -->
-    <div class="progress-bar" aria-hidden="true"></div>
+    <div class="progress-bar" id="progressBar" aria-hidden="true"></div>
 
     <!-- Fixed Navigation -->
     <nav class="navbar" id="navbar">
@@ -77,79 +83,71 @@
         <button class="rail-dot" data-target="#footerSection" data-label="10 Source" aria-label="Jump to Footer"></button>
     </aside>
 
-    <!-- ACT I: GTA-Style Portal Mask Hero -->
-    <header class="hero-screen" id="hero">
-        <!-- Ambient Aurora & Cyber Grid -->
-        <div class="aurora-container" aria-hidden="true">
-            <div class="aurora-blob a1"></div>
-            <div class="aurora-blob a2"></div>
-            <div class="aurora-blob a3"></div>
-            <div class="hero-grid"></div>
-        </div>
-
-        <!-- Portal Reveal Layer (Pre-drawn cabin vision visible through logo zoom) -->
-        <div class="hero-portal-scene" id="heroPortalScene" aria-hidden="true">
-            <canvas class="hero-preview-canvas" id="heroPreviewCanvas"></canvas>
-            <div class="hero-portal-scrim"></div>
-        </div>
-
-        <!-- SVG Cutout Portal Mask (Cleanly scales without colliding with hero copy) -->
-        <div class="hero-mask-stage" id="heroMaskStage" aria-hidden="true">
-            <div class="hero-wordmark-wrap" id="heroWordmarkWrap">
-                <div class="hero-giant-logo">SafeDrive<span class="accent-gradient">AI</span></div>
-                <div class="hero-wordmark-sub">VISION SAFETY ENGINE</div>
+    <!-- ACT I: Pure CSS-Sticky GTA-Style Portal Hero (No pin-spacer lag) -->
+    <header class="hero-track" id="hero">
+        <div class="hero-sticky" id="heroSticky">
+            <!-- Ambient Aurora & Cyber Grid -->
+            <div class="aurora-container" id="heroAurora" aria-hidden="true">
+                <div class="aurora-blob a1"></div>
+                <div class="aurora-blob a2"></div>
+                <div class="aurora-blob a3"></div>
+                <div class="hero-grid"></div>
             </div>
-        </div>
 
-        <!-- Radial Entrance Manifesto (GTA-style ComingSoon reveal before Feature 01) -->
-        <div class="hero-entrance" id="heroEntrance" aria-hidden="true">
-            <div class="entrance-inner">
-                <div class="entrance-kicker">68-LANDMARK EDGE PIPELINE</div>
-                <div class="entrance-headline">
-                    100% Offline.<br>
-                    <span class="accent-gradient">Zero Latency.</span>
-                </div>
-                <div class="entrance-specs">
-                    <span class="spec-pill">OPENCV + DLIB</span>
-                    <span class="spec-pill">GLARE GUARD</span>
-                    <span class="spec-pill">CPU OPTIMIZED</span>
-                    <span class="spec-pill">600-FRAME BUFFER</span>
+            <!-- Stage 2: Giant Wordmark Portal -->
+            <div class="hero-mask-stage" id="heroMaskStage" aria-hidden="true">
+                <div class="hero-wordmark-wrap" id="heroWordmarkWrap">
+                    <div class="hero-giant-logo">SafeDrive<span class="accent-gradient">AI</span></div>
+                    <div class="hero-wordmark-sub">VISION SAFETY ENGINE</div>
                 </div>
             </div>
-        </div>
 
-        <!-- Initial Hero Content (Fades cleanly out before wordmark portal zoom) -->
-        <div class="hero-content" id="heroContent">
-            <div class="hero-badge">
-                <span class="badge-pulse"></span>
-                OFFLINE AI DRIVER SAFETY
+            <!-- Stage 3: Manifesto Reveal before Module 01 -->
+            <div class="hero-entrance" id="heroEntrance" aria-hidden="true">
+                <div class="entrance-inner" id="heroEntranceInner">
+                    <div class="entrance-kicker">68-LANDMARK EDGE PIPELINE</div>
+                    <div class="entrance-headline">
+                        100% Offline.<br>
+                        <span class="accent-gradient">Zero Latency.</span>
+                    </div>
+                    <div class="entrance-specs">
+                        <span class="spec-pill">OPENCV + DLIB</span>
+                        <span class="spec-pill">GLARE GUARD</span>
+                        <span class="spec-pill">CPU OPTIMIZED</span>
+                        <span class="spec-pill">600-FRAME BUFFER</span>
+                    </div>
+                </div>
             </div>
-            <h1 class="hero-title">
-                <span class="word">Real-time</span>
-                <span class="word">driver</span>
-                <span class="word">monitoring,</span>
-                <span class="word accent-gradient">offline.</span>
-            </h1>
-            <p class="hero-subtitle">Scroll to zoom into 9 real-time computer vision safety modules powered purely on CPU.</p>
-            <div class="hero-actions">
-                <a href="#section-drowsy" class="btn btn-primary hero-cta-btn">Explore Modules</a>
-            </div>
-            <div class="scroll-indicator">
-                <div class="mouse"><div class="wheel"></div></div>
-                <span class="scroll-hint">SCROLL TO ENGAGE</span>
+
+            <!-- Stage 1: Initial Hero Copy -->
+            <div class="hero-content" id="heroContent">
+                <div class="hero-badge">
+                    <span class="badge-pulse"></span>
+                    OFFLINE AI DRIVER SAFETY
+                </div>
+                <h1 class="hero-title">
+                    <span class="word">Real-time</span>
+                    <span class="word">driver</span>
+                    <span class="word">monitoring,</span>
+                    <span class="word accent-gradient">offline.</span>
+                </h1>
+                <p class="hero-subtitle">Scroll to zoom into 9 real-time computer vision safety modules powered purely on CPU.</p>
+                <div class="hero-actions">
+                    <a href="#section-drowsy" class="btn btn-primary hero-cta-btn">Explore Modules</a>
+                </div>
+                <div class="scroll-indicator">
+                    <div class="mouse"><div class="wheel"></div></div>
+                    <span class="scroll-hint">SCROLL TO ENGAGE</span>
+                </div>
             </div>
         </div>
     </header>
 
-    <!-- ACT II: 9 Seamless Scroll-Scrubbed Feature Modules -->
+    <!-- ACT II: 9 Sequential Scroll-Scrubbed Feature Modules (Zero negative margins) -->
     <main id="modulesWrapper">
         <!-- Feature 1: Drowsiness -->
-        <section class="scrub-section" id="section-drowsy" data-title="01 / EYE CLOSURE">
+        <section class="scrub-section" id="section-drowsy" data-feature="01-drowsy" data-title="01 / EYE CLOSURE">
             <div class="sticky-container">
-                <div class="visual-panel">
-                    <canvas class="scrub-canvas" data-feature="01-drowsy"></canvas>
-                    <div class="video-placeholder">Loading 01-drowsy sequence...</div>
-                </div>
                 <div class="content-wrapper">
                     <div class="text-panel">
                         <div class="feature-num-bg">01</div>
@@ -172,12 +170,8 @@
         </section>
 
         <!-- Feature 2: Yawning -->
-        <section class="scrub-section" id="section-yawn" data-title="02 / YAWNING">
+        <section class="scrub-section" id="section-yawn" data-feature="02-yawn" data-title="02 / YAWNING">
             <div class="sticky-container">
-                <div class="visual-panel">
-                    <canvas class="scrub-canvas" data-feature="02-yawn"></canvas>
-                    <div class="video-placeholder">Loading 02-yawn sequence...</div>
-                </div>
                 <div class="content-wrapper alt-layout">
                     <div class="text-panel">
                         <div class="feature-num-bg">02</div>
@@ -200,12 +194,8 @@
         </section>
 
         <!-- Feature 3: Nod Detection -->
-        <section class="scrub-section" id="section-nod" data-title="03 / HEAD NOD">
+        <section class="scrub-section" id="section-nod" data-feature="03-nod" data-title="03 / HEAD NOD">
             <div class="sticky-container">
-                <div class="visual-panel">
-                    <canvas class="scrub-canvas" data-feature="03-nod"></canvas>
-                    <div class="video-placeholder">Loading 03-nod sequence...</div>
-                </div>
                 <div class="content-wrapper">
                     <div class="text-panel">
                         <div class="feature-num-bg">03</div>
@@ -228,12 +218,8 @@
         </section>
 
         <!-- Feature 4: Distraction -->
-        <section class="scrub-section" id="section-distract" data-title="04 / DISTRACTION">
+        <section class="scrub-section" id="section-distract" data-feature="04-distract" data-title="04 / DISTRACTION">
             <div class="sticky-container">
-                <div class="visual-panel">
-                    <canvas class="scrub-canvas" data-feature="04-distract"></canvas>
-                    <div class="video-placeholder">Loading 04-distract sequence...</div>
-                </div>
                 <div class="content-wrapper alt-layout">
                     <div class="text-panel">
                         <div class="feature-num-bg">04</div>
@@ -256,12 +242,8 @@
         </section>
 
         <!-- Feature 5: Crash Detection -->
-        <section class="scrub-section" id="section-crash" data-title="05 / CRASH DETECT">
+        <section class="scrub-section" id="section-crash" data-feature="05-crash" data-title="05 / CRASH DETECT">
             <div class="sticky-container">
-                <div class="visual-panel">
-                    <canvas class="scrub-canvas" data-feature="05-crash"></canvas>
-                    <div class="video-placeholder">Loading 05-crash sequence...</div>
-                </div>
                 <div class="content-wrapper">
                     <div class="text-panel">
                         <div class="feature-num-bg">05</div>
@@ -284,12 +266,8 @@
         </section>
 
         <!-- Feature 6: Risk Scoring -->
-        <section class="scrub-section" id="section-risk" data-title="06 / RISK ENGINE">
+        <section class="scrub-section" id="section-risk" data-feature="06-risk" data-title="06 / RISK ENGINE">
             <div class="sticky-container">
-                <div class="visual-panel">
-                    <canvas class="scrub-canvas" data-feature="06-risk"></canvas>
-                    <div class="video-placeholder">Loading 06-risk sequence...</div>
-                </div>
                 <div class="content-wrapper alt-layout">
                     <div class="text-panel">
                         <div class="feature-num-bg">06</div>
@@ -312,12 +290,8 @@
         </section>
 
         <!-- Feature 7: Alert System -->
-        <section class="scrub-section" id="section-alert" data-title="07 / ALERT SYSTEM">
+        <section class="scrub-section" id="section-alert" data-feature="07-alert" data-title="07 / ALERT SYSTEM">
             <div class="sticky-container">
-                <div class="visual-panel">
-                    <canvas class="scrub-canvas" data-feature="07-alert"></canvas>
-                    <div class="video-placeholder">Loading 07-alert sequence...</div>
-                </div>
                 <div class="content-wrapper">
                     <div class="text-panel">
                         <div class="feature-num-bg">07</div>
@@ -340,12 +314,8 @@
         </section>
 
         <!-- Feature 8: Emergency Recording -->
-        <section class="scrub-section" id="section-record" data-title="08 / EMERGENCY REC">
+        <section class="scrub-section" id="section-record" data-feature="08-record" data-title="08 / EMERGENCY REC">
             <div class="sticky-container">
-                <div class="visual-panel">
-                    <canvas class="scrub-canvas" data-feature="08-record"></canvas>
-                    <div class="video-placeholder">Loading 08-record sequence...</div>
-                </div>
                 <div class="content-wrapper alt-layout">
                     <div class="text-panel">
                         <div class="feature-num-bg">08</div>
@@ -368,12 +338,8 @@
         </section>
 
         <!-- Feature 9: Video Buffer -->
-        <section class="scrub-section" id="section-buffer" data-title="09 / RAM BUFFER">
+        <section class="scrub-section" id="section-buffer" data-feature="09-buffer" data-title="09 / RAM BUFFER">
             <div class="sticky-container">
-                <div class="visual-panel">
-                    <canvas class="scrub-canvas" data-feature="09-buffer"></canvas>
-                    <div class="video-placeholder">Loading 09-buffer sequence...</div>
-                </div>
                 <div class="content-wrapper">
                     <div class="text-panel">
                         <div class="feature-num-bg">09</div>
@@ -396,7 +362,7 @@
         </section>
     </main>
 
-    <!-- ACT III: GTA-Style Centered Outro -->
+    <!-- ACT III: Centered GTA-Style Outro -->
     <footer class="final-screen" id="footerSection">
         <div class="footer-glow-bg" aria-hidden="true"></div>
         <div class="footer-content" id="footerContent">
@@ -420,7 +386,6 @@
     </footer>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
     <script src="js/frames_config.js"></script>
     <script src="js/script.js"></script>
 </body>

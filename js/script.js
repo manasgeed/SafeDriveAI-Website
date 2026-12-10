@@ -2,8 +2,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isDesktopMouse = window.matchMedia('(hover: hover) and (pointer: fine)').matches && window.innerWidth > 768;
 
+    const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+
     // -----------------------------------------
-    // 1. Cyber-AI Boot Sequence (Guaranteed Dismissal)
+    // 1. Cyber-AI Boot Sequence (Guaranteed Fast Dismissal)
     // -----------------------------------------
     const bootScreen = document.getElementById('bootScreen');
     const bootText = document.getElementById('bootText');
@@ -15,7 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
         bootScreen.classList.add('is-hidden');
         setTimeout(() => {
             bootScreen.style.display = 'none';
-        }, 550);
+        }, 480);
     }
 
     if (bootScreen && bootText) {
@@ -26,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const scrambleTimer = setInterval(() => {
             bootText.textContent = targetLabel
                 .split('')
-                .map((char, idx) => (idx < iter ? targetLabel[idx] : chars[Math.floor(Math.random() * chars.length)]))
+                .map((_, idx) => (idx < iter ? targetLabel[idx] : chars[Math.floor(Math.random() * chars.length)]))
                 .join('');
 
             const pct = Math.min(100, Math.round((iter / targetLabel.length) * 100));
@@ -34,17 +36,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (iter >= targetLabel.length) {
                 clearInterval(scrambleTimer);
-                setTimeout(hideBootScreen, 220);
+                setTimeout(hideBootScreen, 180);
             }
-            iter += 1.2; // ~0.65s snappy boot reveal
-        }, 28);
+            iter += 1.4;
+        }, 26);
 
-        // Hard fail-safe even if timers/GSAP stall
-        setTimeout(hideBootScreen, 1800);
+        setTimeout(hideBootScreen, 1600);
     }
 
     // -----------------------------------------
-    // 2. Custom Cursor (Hidden until mousemove)
+    // 2. Custom Cursor (Desktop fine pointer only)
     // -----------------------------------------
     const cursor = document.querySelector('.custom-cursor');
     const cursorGlow = document.querySelector('.custom-cursor-glow');
@@ -87,8 +88,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         function renderCursor() {
             if (cursorActivated) {
-                cursorX += (mouseX - cursorX) * 0.22;
-                cursorY += (mouseY - cursorY) * 0.22;
+                cursorX += (mouseX - cursorX) * 0.24;
+                cursorY += (mouseY - cursorY) * 0.24;
                 cursor.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
                 cursorGlow.style.transform = `translate3d(${cursorX}px, ${cursorY}px, 0) translate(-50%, -50%)`;
             }
@@ -98,7 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // -----------------------------------------
-    // 3. Magnetic Buttons (Pointer Fine Only)
+    // 3. Magnetic Buttons & 3D Card Tilt (Desktop Hover Only)
     // -----------------------------------------
     if (isDesktopMouse && typeof gsap !== 'undefined' && !prefersReducedMotion) {
         document.querySelectorAll('.btn-magnetic').forEach((btn) => {
@@ -112,191 +113,346 @@ document.addEventListener('DOMContentLoaded', () => {
                 gsap.to(btn, { x: 0, y: 0, duration: 0.65, ease: 'elastic.out(1, 0.35)' });
             });
         });
+
+        document.querySelectorAll('.text-panel').forEach((panel) => {
+            panel.addEventListener('mousemove', (e) => {
+                const rect = panel.getBoundingClientRect();
+                const x = (e.clientX - rect.left) / rect.width - 0.5;
+                const y = (e.clientY - rect.top) / rect.height - 0.5;
+                gsap.to(panel, {
+                    rotateX: y * -9,
+                    rotateY: x * 9,
+                    transformPerspective: 900,
+                    duration: 0.3,
+                    ease: 'power2.out'
+                });
+            });
+            panel.addEventListener('mouseleave', () => {
+                gsap.to(panel, {
+                    rotateX: 0,
+                    rotateY: 0,
+                    duration: 0.55,
+                    ease: 'elastic.out(1, 0.35)',
+                    onComplete: () => gsap.set(panel, { clearProps: 'transform' })
+                });
+            });
+        });
+
+        // Initial Hero Stagger
+        gsap.timeline()
+            .from('.hero-badge', { y: 16, opacity: 0, duration: 0.6, ease: 'power3.out' })
+            .from('.hero-title .word', { y: 30, opacity: 0, duration: 0.75, stagger: 0.09, ease: 'power3.out' }, '-=0.35')
+            .from('.hero-subtitle', { y: 16, opacity: 0, duration: 0.65, ease: 'power3.out' }, '-=0.45')
+            .from('.hero-actions', { y: 14, opacity: 0, duration: 0.55, ease: 'power3.out' }, '-=0.45')
+            .from('.scroll-indicator', { y: 10, opacity: 0, duration: 0.45 }, '-=0.35');
     }
 
     // -----------------------------------------
-    // 4. Smart Priority Canvas Scrubbing Engine
+    // 4. Off-Main-Thread ImageBitmap LRU Cache + Priority Loader
     // -----------------------------------------
     const scrubSections = Array.from(document.querySelectorAll('.scrub-section'));
-    const loadedImages = {};   // feature -> Image[]
-    const loadedCount = {};    // feature -> count of completed frames
-    const queueSet = new Set(); // features already queued for full preload
-    const loadQueue = [];
+    const featureOrder = scrubSections.map((s) => s.getAttribute('data-feature'));
+    const featureTitles = scrubSections.map((s) => s.getAttribute('data-title'));
+
+    const stageCanvas = document.getElementById('stageCanvas');
+    const stageCtx = stageCanvas ? stageCanvas.getContext('2d', { alpha: false }) : null;
+    const cinemaStage = document.getElementById('cinemaStage');
+
+    const TARGET_W = window.innerWidth <= 768 ? 854 : 1280;
+    const TARGET_H = window.innerWidth <= 768 ? 480 : 720;
+    if (stageCanvas) {
+        stageCanvas.width = TARGET_W;
+        stageCanvas.height = TARGET_H;
+    }
+
+    const MAX_LRU_BITMAPS = window.innerWidth <= 768 ? 190 : 380;
+    const pinnedFirstFrames = new Map(); // feature -> ImageBitmap | HTMLImageElement (never evicted)
+    const bitmapCache = new Map();       // `${feature}:${idx}` -> ImageBitmap | HTMLImageElement
+    const pendingJobs = new Map();       // key -> { feature, idx, priority }
+    const inFlightKeys = new Set();
     let activeLoads = 0;
     const MAX_CONCURRENT_LOADS = 6;
+    let activeFocusFeatureIdx = 0;
 
-    const sectionStates = new Map();
+    function getCachedFrame(feature, idx) {
+        if (idx === 0 && pinnedFirstFrames.has(feature)) {
+            return pinnedFirstFrames.get(feature);
+        }
+        const key = `${feature}:${idx}`;
+        if (bitmapCache.has(key)) {
+            const val = bitmapCache.get(key);
+            // Refresh LRU order
+            bitmapCache.delete(key);
+            bitmapCache.set(key, val);
+            return val;
+        }
+        return null;
+    }
+
+    function storeDecodedFrame(feature, idx, drawable) {
+        if (idx === 0) {
+            pinnedFirstFrames.set(feature, drawable);
+            return;
+        }
+        const key = `${feature}:${idx}`;
+        if (bitmapCache.has(key)) {
+            bitmapCache.delete(key);
+        }
+        bitmapCache.set(key, drawable);
+
+        while (bitmapCache.size > MAX_LRU_BITMAPS) {
+            const oldestKey = bitmapCache.keys().next().value;
+            const oldestVal = bitmapCache.get(oldestKey);
+            bitmapCache.delete(oldestKey);
+            if (oldestVal && typeof oldestVal.close === 'function') {
+                try { oldestVal.close(); } catch (_) {}
+            }
+        }
+    }
+
+    function decodeCroppedFrame(img) {
+        if (typeof createImageBitmap === 'function') {
+            try {
+                // Crop 48px on left cleanly to remove baked-in Feedback badge while preserving top/red borders
+                const sx = 48;
+                const sw = Math.max(1, img.naturalWidth - sx);
+                const sh = Math.min(img.naturalHeight, Math.round((sw * 9) / 16));
+                return createImageBitmap(img, sx, 0, sw, sh, {
+                    resizeWidth: TARGET_W,
+                    resizeHeight: TARGET_H,
+                    resizeQuality: 'medium'
+                });
+            } catch (_) {
+                return Promise.resolve(img);
+            }
+        }
+        return Promise.resolve(img);
+    }
+
+    function pumpLoaderQueue() {
+        while (activeLoads < MAX_CONCURRENT_LOADS && pendingJobs.size > 0) {
+            // Pick highest-priority job closest to currently viewed module
+            let bestKey = null;
+            let bestScore = Infinity;
+            for (const [key, job] of pendingJobs) {
+                const featIdx = featureOrder.indexOf(job.feature);
+                const dist = Math.abs(featIdx - activeFocusFeatureIdx);
+                // Prioritize current & adjacent modules; within same module load keyframes (step 4) before intermediates
+                const isKeyframe = job.idx % 4 === 0 ? 0 : 0.4;
+                const score = dist * 10 + isKeyframe + job.idx * 0.001;
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestKey = key;
+                }
+            }
+            if (!bestKey) break;
+
+            const job = pendingJobs.get(bestKey);
+            pendingJobs.delete(bestKey);
+            if (getCachedFrame(job.feature, job.idx) || inFlightKeys.has(bestKey)) continue;
+
+            inFlightKeys.add(bestKey);
+            activeLoads++;
+
+            const img = new Image();
+            const frameNum = String(job.idx + 1).padStart(4, '0');
+            const finish = () => {
+                inFlightKeys.delete(bestKey);
+                activeLoads--;
+                pumpLoaderQueue();
+            };
+
+            img.onload = () => {
+                decodeCroppedFrame(img)
+                    .then((drawable) => {
+                        storeDecodedFrame(job.feature, job.idx, drawable);
+                    })
+                    .catch(() => {
+                        storeDecodedFrame(job.feature, job.idx, img);
+                    })
+                    .finally(finish);
+            };
+            img.onerror = finish;
+            img.src = `frames/${job.feature}/frame_${frameNum}.jpg`;
+        }
+    }
+
+    function queueFeatureSequence(feature) {
+        if (typeof frameConfig === 'undefined' || !frameConfig[feature]) return;
+        const total = frameConfig[feature];
+        for (let i = 0; i < total; i++) {
+            const key = `${feature}:${i}`;
+            if (!getCachedFrame(feature, i) && !inFlightKeys.has(key) && !pendingJobs.has(key)) {
+                pendingJobs.set(key, { feature, idx: i });
+            }
+        }
+        pumpLoaderQueue();
+    }
+
+    // Immediately load Frame 0001 of every module + full first two modules
+    if (typeof frameConfig !== 'undefined') {
+        featureOrder.forEach((feature) => {
+            if (feature && frameConfig[feature]) {
+                pendingJobs.set(`${feature}:0`, { feature, idx: 0 });
+            }
+        });
+        pumpLoaderQueue();
+        if (featureOrder[0]) queueFeatureSequence(featureOrder[0]);
+        if (featureOrder[1]) queueFeatureSequence(featureOrder[1]);
+    }
+
+    function ensureNeighborhoodLoaded(centerIdx) {
+        activeFocusFeatureIdx = centerIdx;
+        [centerIdx, centerIdx + 1, centerIdx - 1].forEach((idx) => {
+            if (idx >= 0 && idx < featureOrder.length) {
+                queueFeatureSequence(featureOrder[idx]);
+            }
+        });
+    }
+
+    // Find best already-decoded drawable for (feature, targetIdx) so canvas NEVER flashes blank
+    function getBestDrawable(feature, targetIdx) {
+        const exact = getCachedFrame(feature, targetIdx);
+        if (exact) return exact;
+
+        const total = (typeof frameConfig !== 'undefined' && frameConfig[feature]) || 152;
+        for (let offset = 1; offset <= 32; offset++) {
+            if (targetIdx - offset >= 0) {
+                const prev = getCachedFrame(feature, targetIdx - offset);
+                if (prev) return prev;
+            }
+            if (targetIdx + offset < total) {
+                const next = getCachedFrame(feature, targetIdx + offset);
+                if (next) return next;
+            }
+        }
+        return pinnedFirstFrames.get(feature) || null;
+    }
+
+    function drawDrawable(drawable, alpha = 1) {
+        if (!stageCtx || !stageCanvas || !drawable) return;
+        stageCtx.save();
+        stageCtx.globalAlpha = alpha;
+        if (typeof HTMLImageElement !== 'undefined' && drawable instanceof HTMLImageElement) {
+            const sx = 48;
+            const sw = Math.max(1, drawable.naturalWidth - sx);
+            const sh = Math.min(drawable.naturalHeight, Math.round((sw * 9) / 16));
+            stageCtx.drawImage(drawable, sx, 0, sw, sh, 0, 0, stageCanvas.width, stageCanvas.height);
+        } else {
+            stageCtx.drawImage(drawable, 0, 0, stageCanvas.width, stageCanvas.height);
+        }
+        stageCtx.restore();
+    }
+
+    // -----------------------------------------
+    // 5. Cached Layout Measurement (Zero Per-Frame Reflow)
+    // -----------------------------------------
+    const heroTrack = document.getElementById('hero');
+    const heroContent = document.getElementById('heroContent');
+    const heroAurora = document.getElementById('heroAurora');
+    const heroMaskStage = document.getElementById('heroMaskStage');
+    const heroWordmarkWrap = document.getElementById('heroWordmarkWrap');
+    const heroEntrance = document.getElementById('heroEntrance');
+    const footerSection = document.getElementById('footerSection');
+    const globalHud = document.getElementById('globalHud');
     const hudModuleLabel = document.getElementById('hudModuleLabel');
     const hudFrameCounter = document.getElementById('hudFrameCounter');
-    const heroPreviewCanvas = document.getElementById('heroPreviewCanvas');
-    const heroPreviewCtx = heroPreviewCanvas ? heroPreviewCanvas.getContext('2d', { alpha: false }) : null;
-
-    // Crop 48px on left to cleanly eliminate baked-in Feedback pill while preserving top/red HUD edges
-    function drawCleanFrame(ctx, canvas, img) {
-        if (!ctx || !canvas || !img || !img.complete || img.naturalWidth === 0) return;
-
-        const sx = 48;
-        const sy = 0;
-        const sw = img.naturalWidth - sx;
-        const sh = Math.round((sw * 9) / 16); // Keep exact 16:9 (1872x1053)
-
-        if (canvas.width !== sw || canvas.height !== sh) {
-            canvas.width = sw;
-            canvas.height = sh;
-        }
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-    }
-
-    function pumpQueue() {
-        while (activeLoads < MAX_CONCURRENT_LOADS && loadQueue.length > 0) {
-            const job = loadQueue.shift();
-            if (!job || job.img.src) continue;
-            activeLoads++;
-            const onDone = () => {
-                activeLoads--;
-                if (job.onReady) job.onReady();
-                pumpQueue();
-            };
-            job.img.onload = onDone;
-            job.img.onerror = onDone;
-            job.img.src = job.src;
-        }
-    }
-
-    function enqueueFeatureFrames(feature, priorityFront = false) {
-        if (typeof frameConfig === 'undefined' || queueSet.has(feature)) return;
-        const totalFrames = frameConfig[feature];
-        if (!totalFrames) return;
-        queueSet.add(feature);
-
-        const images = loadedImages[feature];
-        const jobs = [];
-        // Load frame 1 was already kicked off; enqueue remaining frames evenly (keyframes first, then fill)
-        for (let i = 2; i <= totalFrames; i++) {
-            const frameNum = String(i).padStart(4, '0');
-            jobs.push({
-                img: images[i - 1],
-                src: `frames/${feature}/frame_${frameNum}.jpg`,
-                onReady: () => {
-                    loadedCount[feature] = (loadedCount[feature] || 1) + 1;
-                }
-            });
-        }
-
-        if (priorityFront) {
-            loadQueue.unshift(...jobs);
-        } else {
-            loadQueue.push(...jobs);
-        }
-        pumpQueue();
-    }
-
-    // Initialize every section canvas and immediately fetch Frame 1 of every section
-    scrubSections.forEach((section, idx) => {
-        const canvas = section.querySelector('.scrub-canvas');
-        const feature = canvas ? canvas.getAttribute('data-feature') : null;
-        const ctx = canvas ? canvas.getContext('2d', { alpha: false }) : null;
-        const textPanel = section.querySelector('.text-panel');
-        const featureNum = section.querySelector('.feature-num-bg');
-        const placeholder = canvas ? canvas.nextElementSibling : null;
-
-        sectionStates.set(section, {
-            index: idx,
-            feature,
-            canvas,
-            ctx,
-            textPanel,
-            featureNum,
-            current: 0,
-            target: 0,
-            lastDrawnFrame: -1
-        });
-
-        if (feature && typeof frameConfig !== 'undefined' && frameConfig[feature]) {
-            const total = frameConfig[feature];
-            const arr = new Array(total);
-            for (let i = 0; i < total; i++) {
-                arr[i] = new Image();
-            }
-            loadedImages[feature] = arr;
-            loadedCount[feature] = 0;
-
-            // Immediately load Frame 0001 so no section EVER opens black
-            const firstImg = arr[0];
-            firstImg.onload = () => {
-                loadedCount[feature] = (loadedCount[feature] || 0) + 1;
-                if (placeholder && placeholder.classList.contains('video-placeholder')) {
-                    placeholder.style.display = 'none';
-                }
-                const st = sectionStates.get(section);
-                if (st && st.lastDrawnFrame === -1) {
-                    drawCleanFrame(ctx, canvas, firstImg);
-                    st.lastDrawnFrame = 0;
-                }
-                if (feature === '01-drowsy' && heroPreviewCtx) {
-                    drawCleanFrame(heroPreviewCtx, heroPreviewCanvas, firstImg);
-                }
-            };
-            firstImg.src = `frames/${feature}/frame_0001.jpg`;
-        }
-    });
-
-    // Prioritize first two modules right away, lazy-queue others as user approaches
-    enqueueFeatureFrames('01-drowsy', true);
-    enqueueFeatureFrames('02-yawn', false);
-
-    if ('IntersectionObserver' in window) {
-        const preloadObserver = new IntersectionObserver(
-            (entries) => {
-                entries.forEach((entry) => {
-                    if (!entry.isIntersecting) return;
-                    const st = sectionStates.get(entry.target);
-                    if (!st) return;
-                    enqueueFeatureFrames(st.feature, true);
-                    const nextSection = scrubSections[st.index + 1];
-                    if (nextSection) {
-                        const nextSt = sectionStates.get(nextSection);
-                        if (nextSt) enqueueFeatureFrames(nextSt.feature, false);
-                    }
-                });
-            },
-            { rootMargin: '2200px 0px' }
-        );
-        scrubSections.forEach((sec) => preloadObserver.observe(sec));
-    } else {
-        scrubSections.forEach((sec) => {
-            const st = sectionStates.get(sec);
-            if (st) enqueueFeatureFrames(st.feature, false);
-        });
-    }
-
-    // -----------------------------------------
-    // 5. Chapter Rail & Global Progress Tracking
-    // -----------------------------------------
-    const progressBar = document.querySelector('.progress-bar');
+    const progressBar = document.getElementById('progressBar');
     const railDots = Array.from(document.querySelectorAll('.rail-dot'));
-    const allChapters = [
-        document.getElementById('hero'),
-        ...scrubSections,
-        document.getElementById('footerSection')
-    ].filter(Boolean);
+
+    const sectionPanels = scrubSections.map((sec) => ({
+        el: sec,
+        panel: sec.querySelector('.text-panel'),
+        numBg: sec.querySelector('.feature-num-bg')
+    }));
+
+    let layout = {
+        winH: window.innerHeight,
+        docH: document.documentElement.scrollHeight,
+        maxDocScroll: 1,
+        heroTop: 0,
+        heroHeight: 1,
+        footerTop: 0,
+        sections: []
+    };
+
+    function docTop(el) {
+        if (!el) return 0;
+        return el.getBoundingClientRect().top + (window.scrollY || document.documentElement.scrollTop || 0);
+    }
+
+    function measureLayout() {
+        const winH = window.innerHeight;
+        const docH = document.documentElement.scrollHeight;
+        const maxDocScroll = Math.max(1, docH - winH);
+        const heroTop = docTop(heroTrack);
+        const heroHeight = heroTrack ? heroTrack.offsetHeight : winH;
+        const footerTop = footerSection ? docTop(footerSection) : maxDocScroll;
+
+        const sections = scrubSections.map((sec, idx) => ({
+            idx,
+            top: docTop(sec),
+            height: sec.offsetHeight,
+            feature: featureOrder[idx],
+            title: featureTitles[idx]
+        }));
+
+        layout = { winH, docH, maxDocScroll, heroTop, heroHeight, footerTop, sections };
+    }
+
+    measureLayout();
+    window.addEventListener('resize', measureLayout);
+    window.addEventListener('load', measureLayout);
+
+    // Chapter Rail & Smooth Interruptible Anchor Navigation
+    let navAnimId = null;
+
+    function cancelNavScroll() {
+        if (navAnimId !== null) {
+            cancelAnimationFrame(navAnimId);
+            navAnimId = null;
+        }
+    }
+
+    window.addEventListener('wheel', cancelNavScroll, { passive: true });
+    window.addEventListener('touchstart', cancelNavScroll, { passive: true });
 
     function scrollToChapter(selector) {
         const targetEl = document.querySelector(selector);
         if (!targetEl) return;
-        const rect = targetEl.getBoundingClientRect();
-        const absTop = rect.top + (window.scrollY || document.documentElement.scrollTop);
-        // Land past the crossfade overlap on scrub-sections so the module is at full opacity
-        const offset = targetEl.classList.contains('scrub-section') && targetEl.previousElementSibling
-            ? window.innerHeight * 0.75
-            : 0;
-        window.scrollTo({ top: absTop + offset, behavior: 'smooth' });
+        measureLayout();
+        let targetY = docTop(targetEl);
+        if (targetEl.classList.contains('scrub-section')) {
+            targetY = docTop(targetEl) + layout.winH * 0.08;
+        }
+        targetY = clamp(targetY, 0, layout.maxDocScroll);
+
+        cancelNavScroll();
+        const startY = window.scrollY || document.documentElement.scrollTop || 0;
+        const dist = targetY - startY;
+        const duration = Math.min(480, Math.max(220, Math.abs(dist) * 0.04));
+        const startTime = performance.now();
+
+        function stepScroll(now) {
+            const elapsed = Math.max(0, now - startTime);
+            const t = clamp(elapsed / duration, 0, 1);
+            const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            const nextY = startY + dist * eased;
+            window.scrollTo(0, nextY);
+            targetScrollY = nextY;
+            smoothScrollY = nextY;
+            renderScene(nextY, nextY);
+            if (t < 1) {
+                navAnimId = requestAnimationFrame(stepScroll);
+            } else {
+                navAnimId = null;
+            }
+        }
+        navAnimId = requestAnimationFrame(stepScroll);
     }
 
     railDots.forEach((dot) => {
-        dot.addEventListener('click', () => {
-            scrollToChapter(dot.getAttribute('data-target'));
-        });
+        dot.addEventListener('click', () => scrollToChapter(dot.getAttribute('data-target')));
     });
 
     document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
@@ -308,286 +464,234 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    function updateProgressAndRail() {
-        const winScroll = window.scrollY || document.documentElement.scrollTop;
-        const maxDocScroll = document.documentElement.scrollHeight - window.innerHeight;
-        if (progressBar && maxDocScroll > 0) {
-            const pct = Math.max(0, Math.min(100, (winScroll / maxDocScroll) * 100));
-            progressBar.style.width = `${pct}%`;
+    // -----------------------------------------
+    // 6. Unified 60FPS Bidirectional Scroll Renderer
+    // -----------------------------------------
+    let targetScrollY = window.scrollY || 0;
+    let smoothScrollY = targetScrollY;
+    let lastTickTime = performance.now();
+    let lastDrawA = null;
+    let lastDrawB = null;
+    let lastBlendKey = '';
+    let lastPreloadIdx = -1;
+
+    window.addEventListener('scroll', () => {
+        targetScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+        // If browser jumped directly (e.g. scrollTo / scrollbar drag / hash), catch up immediately
+        if (navAnimId === null && Math.abs(targetScrollY - smoothScrollY) > 180) {
+            smoothScrollY = targetScrollY - Math.sign(targetScrollY - smoothScrollY) * 180;
+            renderScene(smoothScrollY, targetScrollY);
+        }
+    }, { passive: true });
+
+    function tick(now) {
+        const currentNow = now || performance.now();
+        const dt = clamp((currentNow - lastTickTime) / 1000, 0.001, 0.05);
+        lastTickTime = currentNow;
+
+        // Always read live window.scrollY so targetScrollY can never drift behind browser scroll
+        targetScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+
+        let diff = targetScrollY - smoothScrollY;
+        if (Math.abs(diff) > 180) {
+            smoothScrollY = targetScrollY - Math.sign(diff) * 180;
+            diff = targetScrollY - smoothScrollY;
+        }
+        if (Math.abs(diff) > 0.5) {
+            const factor = 1 - Math.exp(-22 * dt);
+            smoothScrollY += diff * factor;
+        } else {
+            smoothScrollY = targetScrollY;
         }
 
-        let activeIdx = 0;
-        allChapters.forEach((sec, idx) => {
-            const rect = sec.getBoundingClientRect();
-            const isOverlappingModule = sec.classList.contains('scrub-section') && idx > 1;
-            const triggerY = isOverlappingModule ? -window.innerHeight * 0.1 : window.innerHeight * 0.35;
-            if (rect.top <= triggerY && rect.bottom >= window.innerHeight * 0.25) {
-                activeIdx = idx;
-            }
-        });
-
-        railDots.forEach((dot, idx) => {
-            dot.classList.toggle('active', idx === activeIdx);
-        });
+        renderScene(smoothScrollY, targetScrollY);
+        requestAnimationFrame(tick);
     }
 
-    window.addEventListener('scroll', updateProgressAndRail, { passive: true });
-    updateProgressAndRail();
+    function renderScene(sy, liveY) {
+        if (window.innerHeight !== layout.winH || document.documentElement.scrollHeight !== layout.docH) {
+            measureLayout();
+        }
+        const { winH, maxDocScroll, heroHeight, footerTop, sections } = layout;
 
-    // -----------------------------------------
-    // 6. GSAP GTA-Style Choreography
-    // -----------------------------------------
-    if (typeof gsap !== 'undefined' && typeof ScrollTrigger !== 'undefined') {
-        gsap.registerPlugin(ScrollTrigger);
-
-        // Initial Hero Entrance (staggered)
-        if (!prefersReducedMotion) {
-            gsap.timeline()
-                .from('.hero-badge', { y: 18, opacity: 0, duration: 0.65, ease: 'power3.out' })
-                .from('.hero-title .word', { y: 36, opacity: 0, duration: 0.85, stagger: 0.1, ease: 'power3.out' }, '-=0.4')
-                .from('.hero-subtitle', { y: 18, opacity: 0, duration: 0.75, ease: 'power3.out' }, '-=0.5')
-                .from('.hero-actions', { y: 16, opacity: 0, duration: 0.65, ease: 'power3.out' }, '-=0.5')
-                .from('.scroll-indicator', { y: 12, opacity: 0, duration: 0.5 }, '-=0.4');
+        // 1. Top Scroll Progress Bar
+        if (progressBar) {
+            progressBar.style.width = `${clamp((liveY / maxDocScroll) * 100, 0, 100)}%`;
         }
 
-        // GTA 6 Sequence: Hero Copy Exit -> Wordmark Portal Zoom -> Radial Manifesto -> Section 01
-        const heroPortalScale = window.innerWidth <= 768 ? 14 : 22;
-        const tlHero = gsap.timeline({
-            scrollTrigger: {
-                trigger: '#hero',
-                start: 'top top',
-                end: '+=190%',
-                scrub: 1.2,
-                pin: true,
-                anticipatePin: 1
-            }
-        });
+        // 2. Hero Sticky Sequence (0 -> heroHeight - winH)
+        const heroPinSpan = Math.max(1, heroHeight - winH);
+        const hp = clamp(sy / heroPinSpan, 0, 1);
 
-        tlHero
-            // 1. Fade out initial hero copy cleanly BEFORE wordmark enters (zero collision)
-            .to('#heroContent', { y: -45, opacity: 0, scale: 0.96, duration: 0.22, ease: 'power2.in' })
-            // 2. Reveal portal preview & SafeDriveAI wordmark strictly AFTER heroContent is gone
-            .to('#heroPortalScene', { opacity: 1, duration: 0.24, ease: 'power1.out' }, 0.25)
-            .fromTo('#heroMaskStage', { opacity: 0 }, { opacity: 1, duration: 0.18, ease: 'power2.out' }, 0.27)
-            .fromTo('#heroWordmarkWrap', { scale: 0.88 }, { scale: 1.05, duration: 0.2, ease: 'power1.out' }, 0.27)
-            // 3. Portal Zoom through the logo while gracefully fading before edges clip
-            .to('#heroWordmarkWrap', { scale: heroPortalScale, opacity: 0, duration: 0.32, ease: 'power2.in' }, 0.46)
-            .to('#heroMaskStage', { opacity: 0, duration: 0.16 }, 0.62)
-            // 4. GTA-style Radial Wipe Reveal of System Manifesto
-            .to('#heroEntrance', {
-                opacity: 1,
-                maskImage: 'radial-gradient(circle at 50% 50%, black 65%, transparent 100%)',
-                webkitMaskImage: 'radial-gradient(circle at 50% 50%, black 65%, transparent 100%)',
-                duration: 0.24,
-                ease: 'power2.out'
-            }, 0.62)
-            // 5. Fade Manifesto gently as Section 01 takes over
-            .to('#heroEntrance', { opacity: 0, scale: 1.04, duration: 0.16, ease: 'power1.in' }, 0.86)
-            .to('#heroPortalScene', { opacity: 0, duration: 0.15 }, 0.88);
-
-        // Global HUD visibility across modules only
-        if (scrubSections.length > 0) {
-            ScrollTrigger.create({
-                trigger: scrubSections[0],
-                start: 'top 35%',
-                endTrigger: scrubSections[scrubSections.length - 1],
-                end: 'bottom 45%',
-                onEnter: () => gsap.to('#globalHud', { opacity: 1, duration: 0.4 }),
-                onLeave: () => gsap.to('#globalHud', { opacity: 0, duration: 0.4 }),
-                onEnterBack: () => gsap.to('#globalHud', { opacity: 1, duration: 0.4 }),
-                onLeaveBack: () => gsap.to('#globalHud', { opacity: 0, duration: 0.4 })
-            });
+        if (heroContent) {
+            const contentOut = clamp(hp / 0.24, 0, 1);
+            const contentOpacity = 1 - contentOut;
+            heroContent.style.opacity = contentOpacity.toFixed(3);
+            heroContent.style.transform = `translate3d(0, ${(-38 * contentOut).toFixed(1)}px, 0) scale(${(1 - 0.04 * contentOut).toFixed(4)})`;
+            heroContent.style.pointerEvents = contentOpacity > 0.15 ? 'auto' : 'none';
         }
 
-        // Smooth Full-Screen Crossfade Between Overlapping Feature Sections (Zero horizontal seam)
-        scrubSections.forEach((section, index) => {
-            const nextSection = scrubSections[index + 1];
-            if (!nextSection) return;
-
-            const currentVisual = section.querySelector('.visual-panel');
-            const nextVisual = nextSection.querySelector('.visual-panel');
-
-            if (currentVisual) {
-                gsap.to(currentVisual, {
-                    scale: 0.96,
-                    opacity: 0.2,
-                    ease: 'none',
-                    scrollTrigger: {
-                        trigger: nextSection,
-                        start: 'top top',
-                        end: '+=65%',
-                        scrub: true
-                    }
-                });
+        if (heroMaskStage && heroWordmarkWrap) {
+            let wordOpacity = 0;
+            if (hp >= 0.22 && hp < 0.34) {
+                wordOpacity = (hp - 0.22) / 0.12;
+            } else if (hp >= 0.34 && hp <= 0.46) {
+                wordOpacity = 1;
+            } else if (hp > 0.46 && hp <= 0.60) {
+                wordOpacity = 1 - (hp - 0.46) / 0.14;
             }
-
-            if (nextVisual) {
-                gsap.set(nextVisual, { scale: 1.04, opacity: 0 });
-                gsap.to(nextVisual, {
-                    scale: 1,
-                    opacity: 1,
-                    ease: 'none',
-                    scrollTrigger: {
-                        trigger: nextSection,
-                        start: 'top top',
-                        end: '+=65%',
-                        scrub: true
-                    }
-                });
-            }
-        });
-
-        // 3D Tilt on Text Panels (Desktop Fine Pointer)
-        if (isDesktopMouse && !prefersReducedMotion) {
-            scrubSections.forEach((section) => {
-                const textPanel = section.querySelector('.text-panel');
-                if (!textPanel) return;
-
-                textPanel.addEventListener('mousemove', (e) => {
-                    const rect = textPanel.getBoundingClientRect();
-                    const x = (e.clientX - rect.left) / rect.width - 0.5;
-                    const y = (e.clientY - rect.top) / rect.height - 0.5;
-                    gsap.to(textPanel, {
-                        rotateX: y * -10,
-                        rotateY: x * 10,
-                        transformPerspective: 900,
-                        duration: 0.35,
-                        ease: 'power2.out'
-                    });
-                });
-
-                textPanel.addEventListener('mouseleave', () => {
-                    gsap.to(textPanel, {
-                        rotateX: 0,
-                        rotateY: 0,
-                        duration: 0.6,
-                        ease: 'elastic.out(1, 0.35)',
-                        onComplete: () => gsap.set(textPanel, { clearProps: 'transform' })
-                    });
-                });
-            });
+            const zoomT = clamp((hp - 0.22) / 0.38, 0, 1);
+            // GPU-safe scale <= 3.1 (eliminates main-thread rasterization stall)
+            const wordScale = 0.9 + Math.pow(zoomT, 1.8) * 2.2;
+            heroMaskStage.style.opacity = clamp(wordOpacity, 0, 1).toFixed(3);
+            heroWordmarkWrap.style.transform = `scale(${wordScale.toFixed(3)})`;
         }
 
-        // Centered GTA-Style Footer Reveal (Never overlaps navbar or terminal text)
-        const footer = document.getElementById('footerSection');
-        if (footer) {
-            gsap.set(['.footer-eyebrow', '.footer-logo', '.terminal-text', '.footer-specs', '.footer-actions'], {
-                opacity: 0,
-                y: 28
-            });
-            gsap.set('.footer-glow-bg', { scale: 0.55, opacity: 0 });
+        if (heroEntrance) {
+            let entOpacity = 0;
+            if (hp >= 0.54 && hp < 0.68) {
+                entOpacity = (hp - 0.54) / 0.14;
+            } else if (hp >= 0.68 && hp <= 0.84) {
+                entOpacity = 1;
+            } else if (hp > 0.84 && hp <= 0.96) {
+                entOpacity = 1 - (hp - 0.84) / 0.12;
+            }
+            const entScale = 0.94 + clamp((hp - 0.54) / 0.42, 0, 1) * 0.08;
+            heroEntrance.style.opacity = clamp(entOpacity, 0, 1).toFixed(3);
+            heroEntrance.style.transform = `scale(${entScale.toFixed(3)})`;
+        }
 
-            gsap.timeline({
-                scrollTrigger: {
-                    trigger: footer,
-                    start: 'top 72%',
-                    end: 'top 15%',
-                    scrub: 1
+        if (heroAurora) {
+            const auroraOpacity = 1 - clamp((hp - 0.45) / 0.45, 0, 1);
+            heroAurora.style.opacity = auroraOpacity.toFixed(3);
+        }
+
+        // 3. Determine Active Module, Scrub Progress, and Crossfade Blend
+        let stageAlpha = 0;
+        let primaryIdx = 0;
+        let primaryFrame = 0;
+        let secondaryIdx = -1;
+        let secondaryFrame = 0;
+        let crossfadeBlend = 0;
+        let hudActiveIdx = -1;
+
+        const modulesStart = sections.length > 0 ? sections[0].top : heroHeight;
+
+        if (sy < modulesStart) {
+            // Inside Hero: smoothly bring up 01-drowsy Frame 0001 behind Manifesto & hold solid across unstick gap
+            stageAlpha = clamp((hp - 0.28) / 0.52, 0, 1);
+            primaryIdx = 0;
+            primaryFrame = 0;
+        } else if (sy < footerTop) {
+            // Inside Modules: find owning section
+            let currentSec = sections[sections.length - 1];
+            for (let i = 0; i < sections.length; i++) {
+                const s = sections[i];
+                if (sy >= s.top && sy < s.top + s.height) {
+                    currentSec = s;
+                    break;
                 }
-            })
-                .to('.footer-glow-bg', { scale: 1.15, opacity: 1, duration: 0.7, ease: 'power2.out' })
-                .to('.footer-eyebrow', { opacity: 1, y: 0, duration: 0.35 }, 0.05)
-                .to('.footer-logo', { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'power2.out' }, 0.15)
-                .to('.terminal-text', { opacity: 1, y: 0, duration: 0.35 }, 0.28)
-                .to('.footer-specs', { opacity: 1, y: 0, duration: 0.35 }, 0.38)
-                .to('.footer-actions', { opacity: 1, y: 0, duration: 0.4 }, 0.45);
+            }
+
+            primaryIdx = currentSec.idx;
+            const localY = sy - currentSec.top;
+            const scrubSpan = Math.max(1, currentSec.height - winH);
+            const totalFramesA = (typeof frameConfig !== 'undefined' && frameConfig[currentSec.feature]) || 152;
+            const fp = clamp(localY / scrubSpan, 0, 1);
+            primaryFrame = Math.round(fp * (totalFramesA - 1));
+
+            // Seamless crossfade to next module across the unstick transition zone (last winH of section)
+            if (localY > scrubSpan && currentSec.idx < sections.length - 1) {
+                crossfadeBlend = clamp((localY - scrubSpan) / winH, 0, 1);
+                secondaryIdx = currentSec.idx + 1;
+                secondaryFrame = 0;
+            }
+
+            // Dim smoothly right as Footer scrolls up over the bottom
+            const footerOverlap = clamp((sy - (footerTop - winH * 0.9)) / (winH * 0.8), 0, 1);
+            stageAlpha = 1 - footerOverlap;
+
+            hudActiveIdx = crossfadeBlend >= 0.5 && secondaryIdx !== -1 ? secondaryIdx : primaryIdx;
+        } else {
+            stageAlpha = 0;
+            hudActiveIdx = -1;
         }
+
+        // Preload around current focus module
+        const focusIdx = hudActiveIdx >= 0 ? hudActiveIdx : 0;
+        if (focusIdx !== lastPreloadIdx) {
+            lastPreloadIdx = focusIdx;
+            ensureNeighborhoodLoaded(focusIdx);
+        }
+
+        // 4. Render Cinema Canvas (Only redraw when state or newly decoded bitmap warrants it)
+        if (cinemaStage) {
+            cinemaStage.style.opacity = stageAlpha.toFixed(3);
+        }
+
+        if (stageAlpha > 0.01 && stageCtx) {
+            const featA = featureOrder[primaryIdx];
+            const drawA = getBestDrawable(featA, primaryFrame);
+            const featB = secondaryIdx >= 0 ? featureOrder[secondaryIdx] : null;
+            const drawB = featB ? getBestDrawable(featB, secondaryFrame) : null;
+
+            const blendKey = crossfadeBlend.toFixed(2);
+            if (drawA !== lastDrawA || drawB !== lastDrawB || blendKey !== lastBlendKey) {
+                lastDrawA = drawA;
+                lastDrawB = drawB;
+                lastBlendKey = blendKey;
+                stageCtx.fillStyle = '#050508';
+                stageCtx.fillRect(0, 0, stageCanvas.width, stageCanvas.height);
+                if (drawA) drawDrawable(drawA, 1 - crossfadeBlend * 0.35);
+                if (drawB && crossfadeBlend > 0.01) drawDrawable(drawB, crossfadeBlend);
+            }
+        }
+
+        // 5. Update Global HUD & Telemetry
+        if (globalHud) {
+            const showHud = sy >= modulesStart - winH * 0.25 && sy < footerTop - winH * 0.45;
+            globalHud.classList.toggle('visible', showHud);
+        }
+
+        if (hudActiveIdx >= 0) {
+            const activeTitle = featureTitles[hudActiveIdx];
+            if (hudModuleLabel && activeTitle && hudModuleLabel.textContent !== activeTitle) {
+                hudModuleLabel.textContent = activeTitle;
+            }
+            const activeFeat = featureOrder[hudActiveIdx];
+            const totalF = (typeof frameConfig !== 'undefined' && frameConfig[activeFeat]) || 152;
+            const displayFrame = hudActiveIdx === primaryIdx ? primaryFrame + 1 : 1;
+            if (hudFrameCounter) {
+                hudFrameCounter.textContent = `FRAME ${String(displayFrame).padStart(3, '0')}/${totalF}`;
+            }
+        }
+
+        // 6. Toggle Glass Cards Cleanly (strictly clear before leaving sticky zone)
+        for (let i = 0; i < sectionPanels.length; i++) {
+            const item = sectionPanels[i];
+            const s = sections[i];
+            if (!item.panel || !s) continue;
+            const localY = sy - s.top;
+            const scrubSpan = Math.max(1, s.height - winH);
+            const isActive = localY >= -winH * 0.25 && localY <= scrubSpan - winH * 0.08;
+            item.panel.classList.toggle('active', isActive);
+
+            if (item.numBg && isActive) {
+                const progress = clamp(localY / scrubSpan, 0, 1);
+                item.numBg.style.transform = `translateY(${((progress - 0.5) * 26).toFixed(1)}px)`;
+            }
+        }
+
+        // 7. Update Chapter Rail Active Dot
+        let activeRailIdx = 0;
+        if (sy >= footerTop - winH * 0.45) {
+            activeRailIdx = railDots.length - 1;
+        } else if (hudActiveIdx >= 0) {
+            activeRailIdx = hudActiveIdx + 1;
+        }
+        railDots.forEach((dot, idx) => dot.classList.toggle('active', idx === activeRailIdx));
     }
 
-    // -----------------------------------------
-    // 7. Continuous Momentum Frame Scrubbing Loop
-    // -----------------------------------------
-    let windowHeight = window.innerHeight;
-    window.addEventListener('resize', () => {
-        windowHeight = window.innerHeight;
-    });
-
-    function renderLoop() {
-        for (let i = 0; i < scrubSections.length; i++) {
-            const section = scrubSections[i];
-            const rect = section.getBoundingClientRect();
-            const st = sectionStates.get(section);
-            if (!st) continue;
-
-            const isVisible = rect.top <= windowHeight && rect.bottom >= 0;
-
-            if (isVisible) {
-                const scrollPixels = -rect.top;
-                const maxScroll = Math.max(1, rect.height - windowHeight);
-                const targetProgress = Math.max(0, Math.min(1, scrollPixels / maxScroll));
-                st.target = targetProgress;
-
-                // Update HUD Telemetry label only after crossfade begins taking over viewport
-                const hudTriggerTop = i === 0 ? windowHeight * 0.25 : -windowHeight * 0.1;
-                if (rect.top <= hudTriggerTop && rect.bottom >= windowHeight * 0.3) {
-                    const title = section.getAttribute('data-title');
-                    if (hudModuleLabel && title && hudModuleLabel.textContent !== title) {
-                        hudModuleLabel.textContent = title;
-                    }
-                    if (hudFrameCounter && st.feature && loadedImages[st.feature]) {
-                        const total = loadedImages[st.feature].length;
-                        const activeFrame = Math.min(total, Math.max(1, Math.round(st.current * (total - 1)) + 1));
-                        hudFrameCounter.textContent = `FRAME ${String(activeFrame).padStart(3, '0')}/${total}`;
-                    }
-                }
-            }
-
-            // Smooth momentum interpolation
-            const delta = st.target - st.current;
-            if (Math.abs(delta) > 0.0002) {
-                st.current += delta * 0.12;
-            } else {
-                st.current = st.target;
-            }
-
-            // Redraw canvas ONLY if target frame index actually changed (or fallback to nearest loaded frame)
-            if (st.feature && loadedImages[st.feature]) {
-                const imageArray = loadedImages[st.feature];
-                const frameIndex = Math.round(st.current * (imageArray.length - 1));
-
-                if (frameIndex !== st.lastDrawnFrame) {
-                    let imgToDraw = imageArray[frameIndex];
-                    // If scrubbing fast ahead of network, pick nearest already-loaded frame so canvas never flashes blank
-                    if (!imgToDraw || !imgToDraw.complete || imgToDraw.naturalWidth === 0) {
-                        for (let offset = 1; offset < 25; offset++) {
-                            const prev = imageArray[frameIndex - offset];
-                            if (prev && prev.complete && prev.naturalWidth > 0) {
-                                imgToDraw = prev;
-                                break;
-                            }
-                        }
-                    }
-                    if (imgToDraw && imgToDraw.complete && imgToDraw.naturalWidth > 0) {
-                        drawCleanFrame(st.ctx, st.canvas, imgToDraw);
-                        st.lastDrawnFrame = frameIndex;
-                    }
-                }
-            }
-
-            // Text panel active visibility (synced to actual next-section fade position across all screen sizes)
-            if (st.textPanel) {
-                const isFirst = i === 0;
-                const isLast = i === scrubSections.length - 1;
-                const entered = rect.top <= (isFirst ? windowHeight * 0.2 : -windowHeight * 0.35);
-                let notLeaving = true;
-                if (!isLast) {
-                    const nextRect = scrubSections[i + 1].getBoundingClientRect();
-                    notLeaving = nextRect.top > windowHeight * 0.28;
-                } else {
-                    notLeaving = rect.bottom >= windowHeight * 0.55;
-                }
-                st.textPanel.classList.toggle('active', entered && notLeaving);
-            }
-
-            // Subtle parallax on background feature number
-            if (st.featureNum && isVisible) {
-                const parallaxY = (st.current - 0.5) * 32;
-                st.featureNum.style.transform = `translateY(${parallaxY}px)`;
-            }
-        }
-
-        requestAnimationFrame(renderLoop);
-    }
-
-    requestAnimationFrame(renderLoop);
+    renderScene(smoothScrollY, targetScrollY);
+    requestAnimationFrame(tick);
 });
